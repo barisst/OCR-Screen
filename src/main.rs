@@ -350,6 +350,15 @@ unsafe extern "system" fn main_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM
             }
             LRESULT(0)
         }
+        WM_SETTINGCHANGE | WM_DPICHANGED | WM_DISPLAYCHANGE => {
+            // Tema (açık/koyu görev çubuğu) veya ölçek değişmiş olabilir: tepsi ikonunu yeniden çiz
+            let old = TRAY_ICON.swap(settings::make_tray_icon().0 as isize, Ordering::Relaxed);
+            update_tray(hwnd);
+            if old != 0 {
+                let _ = DestroyIcon(HICON(old as *mut c_void));
+            }
+            DefWindowProcW(hwnd, msg, wp, lp)
+        }
         WM_APP_GLOW => {
             glow_refresh();
             LRESULT(0)

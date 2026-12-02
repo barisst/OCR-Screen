@@ -205,6 +205,8 @@ fn mods_name(mods: u32) -> String {
 // ───────────────────────────── ikon ──────────────────────────────
 
 /// Mavi yuvarlak kare üzerinde beyaz tarama köşeleri + metin satırları.
+/// (Exe simgesi `assets/icon.ico` bu çizimden üretilir; çalışma anında kullanılmaz.)
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn render_icon(size: usize) -> Vec<u8> {
     let s = size as f32 / 32.0;
     let f = |v: f32| v * s;
@@ -230,9 +232,50 @@ pub fn render_icon(size: usize) -> Vec<u8> {
 }
 
 /// Tepsi için HICON üretir (sistem küçük ikon boyutunda).
+/// Tepsi ikonu: arka plansız, tek renk tarama köşeleri + metin satırları.
+/// `light_taskbar` ise koyu, değilse beyaz çizilir.
+pub fn render_tray_glyph(size: usize, light_taskbar: bool) -> Vec<u8> {
+    let s = size as f32 / 16.0;
+    let f = |v: f32| v * s;
+    let mut c = Canvas::new(size, size);
+    // Saf beyaz/siyah yerine yumuşak gri: görev çubuğundaki diğer simgelerle uyumlu
+    let ink = if light_taskbar { Rgba(0.30, 0.30, 0.32, 1.0) } else { Rgba(0.72, 0.72, 0.74, 1.0) };
+    let st = f(0.75);
+    let (l, r, t, b, k) = (f(1.75), f(14.25), f(1.75), f(14.25), f(4.0));
+    for (ax, ay, bx, by) in [
+        (l, t, l + k, t), (l, t, l, t + k),
+        (r, t, r - k, t), (r, t, r, t + k),
+        (l, b, l + k, b), (l, b, l, b - k),
+        (r, b, r - k, b), (r, b, r, b - k),
+    ] {
+        c.shade(ink, |x, y| sd_seg(x, y, ax, ay, bx, by) - st);
+    }
+    c.shade(ink, |x, y| sd_seg(x, y, f(5.25), f(6.5), f(10.75), f(6.5)) - f(0.7));
+    c.shade(Rgba(ink.0, ink.1, ink.2, 0.7), |x, y| sd_seg(x, y, f(5.25), f(9.5), f(8.75), f(9.5)) - f(0.7));
+    c.to_bgra()
+}
+
+/// Görev çubuğu açık temada mı? (HKCU ...\Themes\Personalize\SystemUsesLightTheme)
+pub fn taskbar_is_light() -> bool {
+    unsafe {
+        let mut v = 0u32;
+        let mut size = 4u32;
+        let r = RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize"),
+            w!("SystemUsesLightTheme"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut v as *mut u32 as *mut c_void),
+            Some(&mut size),
+        );
+        r == ERROR_SUCCESS && v == 1
+    }
+}
+
 pub unsafe fn make_tray_icon() -> HICON {
     let size = GetSystemMetrics(SM_CXSMICON).max(16) as usize;
-    let mut px = render_icon(size);
+    let mut px = render_tray_glyph(size, taskbar_is_light());
     // İkonlar düz (premultiplied olmayan) alfa bekler
     for p in px.chunks_exact_mut(4) {
         let a = p[3] as u32;
@@ -409,6 +452,16 @@ mod tests {
         assert_eq!(px[3], 0); // köşe şeffaf
         assert!(px[(16 * 32 + 16) * 4 + 3] == 255);
     }
+
+    #[test]
+    fn tray_glyph_has_no_background() {
+        for light in [false, true] {
+            let px = render_tray_glyph(16, light);
+            assert_eq!(px[(8 * 16 + 1) * 4 + 3], 0); // köşeler arası boş
+            assert_eq!(px[(12 * 16 + 8) * 4 + 3], 0); // orta-alt boş
+            assert!(px.chunks_exact(4).any(|p| p[3] > 200)); // çizgi var
+        }
+    }
 }
 
 #[cfg(test)]
@@ -417,8 +470,10 @@ mod preview {
     fn preview_icon() {
         let dir = std::env::var("PREVIEW_DIR").unwrap_or_default();
         if dir.is_empty() { return; }
-        for s in [16usize, 32, 128] {
+        for s in [16usize, 20, 24, 32, 40, 48, 64, 128, 256] {
             std::fs::write(format!("{dir}/icon_{s}x{s}.bgra"), super::render_icon(s)).unwrap();
+            std::fs::write(format!("{dir}/tray_dark_{s}x{s}.bgra"), super::render_tray_glyph(s, false)).unwrap();
+            std::fs::write(format!("{dir}/tray_light_{s}x{s}.bgra"), super::render_tray_glyph(s, true)).unwrap();
         }
     }
 }
