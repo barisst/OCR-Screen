@@ -1,4 +1,4 @@
-# OCR Screen
+﻿# OCR Screen
 
 ### [⬇ Download ekran-ocr.exe (Windows 10/11, x64)](https://github.com/barisst/OCR-Screen/releases/latest/download/ekran-ocr.exe)
 
@@ -6,7 +6,7 @@ A tiny background tool for Windows that turns any part of your screen into **sel
 
 Press a hotkey, drag over an area, and the text appears in place. Select it, copy it, done.
 
-- **~190 KB** single `.exe`, no installer, no dependencies
+- **~230 KB** single `.exe`, no installer, no dependencies
 - **~1.5 MB** memory while idle in the background
 - Uses the **built-in Windows OCR engine** — nothing is sent anywhere, works offline
 - Written in Rust using the Win32 API directly
